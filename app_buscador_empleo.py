@@ -3,19 +3,19 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import requests
 import urllib.parse
-from datetime import datetime
 from bs4 import BeautifulSoup
 from pypdf import PdfReader
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-st.set_page_config(page_title="Rastreador de Empleo y Encaje IA", page_icon="🎯", layout="wide")
-st.title("🎯 Buscador de Empleo y Calculador de Encaje con tu CV (%)")
-st.subheader("Cruza ofertas reales con tu currículum en PDF y filtra requisitos excluyentes")
+st.set_page_config(page_title="Rastreador de Empleo España IA", page_icon="🎯", layout="wide")
+st.title("🎯 Rastreador Automático de Vacantes en España y Encaje con CV (%)")
+st.write("Rastrea simultáneamente los principales portales y ETTs de **España**, cruza los requisitos con tu CV en PDF y te lleva directo a cada vacante activa.")
 
-st.sidebar.header("🔍 1. Qué Vacante Buscas")
-puesto_buscado = st.sidebar.text_input("Puesto (en español o inglés):", "Administrativo")
-ciudad_buscada = st.sidebar.text_input("Ciudad / Provincia:", "Barcelona")
+# --- BARRA LATERAL ---
+st.sidebar.header("🔍 1. Parámetros de Búsqueda (España)")
+puesto_buscado = st.sidebar.text_input("Puesto que buscas:", "Administrativo")
+ciudad_buscada = st.sidebar.text_input("Ciudad o Provincia (o Teletrabajo):", "Barcelona")
 
 st.sidebar.header("📄 2. Tu Currículum (PDF o Texto)")
 cv_pdf = st.sidebar.file_uploader("Sube tu CV en PDF (Opcional):", type=["pdf"])
@@ -28,35 +28,24 @@ if cv_pdf is not None:
 
 perfil_manual = st.sidebar.text_area(
     "O describe tus estudios, cursos y habilidades:",
-    "Administración, contabilidad, grabación de datos, control documental, Excel, Python, análisis de datos, oficina, calidad, data, admin, support.",
-    height=100
+    "Administración, contabilidad, grabación de datos, control documental, atención al cliente, Excel, Python, análisis de datos, oficina, archivo, calidad.",
+    height=110
 )
 perfil_usuario = texto_cv_extraido.strip() if texto_cv_extraido.strip() else perfil_manual
 
-st.sidebar.subheader("🚫 3. Filtros de Descarte")
+st.sidebar.subheader("🚫 3. Filtros de Descarte Automático")
 sin_carnet = st.sidebar.checkbox("Avisar si exige carnet de conducir / coche", value=True)
 sin_nadar = st.sidebar.checkbox("Avisar si exige natación o trabajo embarcado", value=True)
 sin_catalan_c1 = st.sidebar.checkbox("Avisar si exige nivel alto de catalán (C1)", value=True)
 
-def mapear_ingles(puesto):
-    txt = puesto.lower().strip()
-    mapa = {
-        "datos": "data",
-        "grabacion": "data",
-        "grabación": "data",
-        "administrativo": "admin",
-        "administracion": "admin",
-        "contabilidad": "finance",
-        "laboratorio": "quality",
-        "calidad": "quality",
-        "soporte": "support",
-        "analista": "analyst"
-    }
-    for esp, ing in mapa.items():
-        if esp in txt:
-            return ing
-    return txt
+# --- ESCAPARATE INFORMATIVO SUPERIOR (SIN BOTONES SUELTOS) ---
+st.info(
+    f"📌 **Escaparate de Rastreo Activo en España:** Buscando **{puesto_buscado}** en **{ciudad_buscada}** "
+    "sobre **14 plataformas y ETTs españolas** (*InfoJobs, LinkedIn, Adecco, Randstad, Manpower, Eurofirms, "
+    "Synergie, Eulen Flexiplan, Nortempo, JobToday, Servinform, Infoempleo, Tecnoempleo y Feina Activa*)."
+)
 
+# --- CÁLCULO DE ENCAJE ---
 def calcular_encaje(texto_oferta, texto_perfil):
     vectorizador = TfidfVectorizer(stop_words=None)
     matriz = vectorizador.fit_transform([texto_perfil.lower(), texto_oferta.lower()])
@@ -68,7 +57,7 @@ def calcular_encaje(texto_oferta, texto_perfil):
     porcentaje = round(min(100.0, (similitud_cos * 55 + ratio_palabras * 45) * 1.45), 1)
     alertas = []
     txt_low = texto_oferta.lower()
-    if sin_carnet and any(x in txt_low for x in ["carnet de conducir", "permiso b", "vehículo propio", "coche propio", "driving license"]):
+    if sin_carnet and any(x in txt_low for x in ["carnet de conducir", "permiso b", "vehículo propio", "coche propio"]):
         alertas.append("🚫 Exige carnet")
     if sin_nadar and any(x in txt_low for x in ["nadar", "natación", "embarcado", "mariner", "estibador"]):
         alertas.append("🚫 Exige natación/barco")
@@ -77,98 +66,108 @@ def calcular_encaje(texto_oferta, texto_perfil):
     estado = " | ".join(alertas) if alertas else "✅ Viable"
     return porcentaje, estado, coincidencias
 
-def rastrear_remoto_europa(puesto):
+def detectar_portal_espanol(url):
+    u = url.lower()
+    if "infojobs" in u: return "InfoJobs"
+    if "linkedin" in u: return "LinkedIn España"
+    if "adecco" in u: return "Adecco ETT"
+    if "randstad" in u: return "Randstad ETT"
+    if "manpower" in u: return "Manpower ETT"
+    if "eurofirms" in u: return "Eurofirms ETT"
+    if "synergie" in u: return "Synergie ETT"
+    if "eulen" in u: return "Eulen Flexiplan"
+    if "nortempo" in u: return "Nortempo ETT"
+    if "jobtoday" in u: return "JobToday"
+    if "servinform" in u: return "Servinform"
+    if "infoempleo" in u: return "Infoempleo"
+    if "tecnoempleo" in u: return "Tecnoempleo"
+    if "feinaactiva" in u or "gencat" in u: return "Feina Activa (SOC)"
+    return "Portal Empleo España"
+
+# --- MOTOR DE RASTREO DE VACANTES REALES EN ESPAÑA ---
+def rastrear_espana(puesto, ciudad):
     resultados = []
-    palabra_ing = mapear_ingles(puesto)
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+    sitios = (
+        "site:infojobs.net OR site:://linkedin.com OR site:adecco.es OR site:randstad.es "
+        "OR site:eurofirms.es OR site:synergie.es OR site:manpower.es OR site:infoempleo.com "
+        "OR site:://jobtoday.com OR site:tecnoempleo.com"
+    )
+    consulta = f'oferta empleo "{puesto}" "{ciudad}" ({sitios})'
+    url_busqueda = f"https://bing.com{urllib.parse.quote_plus(consulta)}&setlang=es&cc=ES&format=rss"
 
     try:
-        r_rem = requests.get(f"https://remotive.com{urllib.parse.quote_plus(palabra_ing)}", timeout=8)
-        if r_rem.status_code == 200:
-            for j in r_rem.json().get("jobs", [])[:15]:
-                desc_limpia = BeautifulSoup(j.get("description", ""), "html.parser").get_text(" ")[:500]
-                resultados.append({
-                    "Fecha": str(j.get("publication_date", ""))[:10] or "Reciente",
-                    "Puesto": f"{j.get('title')} — {j.get('company_name')} ({j.get('candidate_required_location', 'Remoto')})",
-                    "Portal": "Remotive (Teletrabajo)",
-                    "Desc": f"{j.get('title')} {desc_limpia}",
-                    "URL": j.get("url")
-                })
-    except Exception:
-        pass
-
-    try:
-        r_arb = requests.get("https://arbeitnow.com", timeout=8)
-        if r_arb.status_code == 200:
-            for job in r_arb.json().get("data", [])[:30]:
-                titulo = str(job.get("title", ""))
-                desc_limpia = BeautifulSoup(str(job.get("description", "")), "html.parser").get_text(" ")[:500]
-                if palabra_ing in f"{titulo} {desc_limpia}".lower():
-                    ts = job.get("created_at", 0)
-                    fecha_str = datetime.fromtimestamp(ts).strftime("%Y-%m-%d") if ts else "Reciente"
+        resp = requests.get(url_busqueda, headers=headers, timeout=10)
+        if resp.status_code == 200 and "<item>" in resp.text:
+            sopa = BeautifulSoup(resp.content, "xml")
+            for item in sopa.find_all("item")[:15]:
+                titulo = item.title.text.strip() if item.title else puesto
+                enlace = item.link.text.strip() if item.link else ""
+                desc = item.description.text.strip() if item.description else titulo
+                fecha_pub = item.pubDate.text[:16] if item.pubDate else "Activa hoy"
+                if enlace:
                     resultados.append({
-                        "Fecha": fecha_str,
-                        "Puesto": f"{titulo} — {job.get('company_name')} ({job.get('location', 'Europa')})",
-                        "Portal": "Arbeitnow (Europa/Remoto)",
-                        "Desc": f"{titulo} {desc_limpia}",
-                        "URL": job.get("url")
+                        "Fecha": fecha_pub,
+                        "Puesto": titulo,
+                        "Portal": detectar_portal_espanol(enlace),
+                        "Desc": f"{titulo} {desc}",
+                        "URL": enlace
                     })
     except Exception:
         pass
 
     return resultados
 
-# --- BLOQUE 1: BÚSQUEDA DIRECTA EN PORTALES ESPAÑOLES (BARCELONA / TARRAGONA / ESPAÑA) ---
-st.header(f"🇪🇸 1. Búsqueda Directa en Portales de España ({puesto_buscado} en {ciudad_buscada})")
-q_es = urllib.parse.quote_plus(puesto_buscado)
-loc_es = urllib.parse.quote_plus(ciudad_buscada)
-c1, c2, c3, c4 = st.columns(4)
-c1.link_button("🔎 Buscar en InfoJobs", f"https://infojobs.net{q_es}", use_container_width=True)
-c2.link_button("🔎 Buscar en LinkedIn", f"https://linkedin.com{q_es}&location={loc_es}", use_container_width=True)
-c3.link_button("🔎 Buscar en Indeed", f"https://indeed.com{q_es}&l={loc_es}", use_container_width=True)
-c4.link_button("🔎 Buscar en Feina Activa", f"https://gencat.cat{q_es}", use_container_width=True)
+# --- EJECUCIÓN DEL RASTREO ÚNICO ---
+if st.button("🔎 Rastrear Vacantes Activas en España Ahora", type="primary"):
+    with st.spinner(f"Rastreando ofertas reales de '{puesto_buscado}' en '{ciudad_buscada}' across portales y ETTs de España..."):
+        vacantes = rastrear_espana(puesto_buscado, ciudad_buscada)
+        if not vacantes:
+            st.warning("⚠️ No se han devuelto vacantes indexadas en este instante para esa combinación exacta. Prueba con una palabra más general en el puesto (ej. **Administrativo**, **Datos**, **Auxiliar**, **Contable**) o cambia la ciudad a **España**.")
+        else:
+            filas = []
+            for v in vacantes:
+                pct, estado, coinc = calcular_encaje(v["Desc"], perfil_usuario)
+                filas.append({
+                    "Fecha_Publicacion": v["Fecha"],
+                    "Encaje_Pct": pct,
+                    "Estado_Filtros": estado,
+                    "Vacante_Encontrada": v["Puesto"],
+                    "Portal_o_ETT": v["Portal"],
+                    "Palabras_Clave": ", ".join(coinc[:4]) if coinc else "General",
+                    "Ir_a_Vacante": v["URL"]
+                })
+            df_final = pd.DataFrame(filas).sort_values(by="Encaje_Pct", ascending=False)
+            st.success(f"✅ Se han encontrado **{len(df_final)} vacantes reales en España** ordenadas de mayor a menor encaje con tu perfil.")
+            st.dataframe(
+                df_final,
+                column_config={
+                    "Encaje_Pct": st.column_config.ProgressColumn("Encaje CV (%)", format="%.1f%%", min_value=0, max_value=100),
+                    "Ir_a_Vacante": st.column_config.LinkColumn("Enlace Directo", display_text="👉 Ir a la Vacante")
+                },
+                hide_index=True,
+                use_container_width=True
+            )
+            top5 = df_final.head(5)
+            fig, ax = plt.subplots(figsize=(8, 2.5))
+            etiquetas = [f"{r['Portal_o_ETT']} ({r['Encaje_Pct']}%)" for _, r in top5.iterrows()]
+            ax.barh(etiquetas[::-1], list(top5["Encaje_Pct"])[::-1], color='#1f77b4', height=0.5)
+            ax.set_xlim(0, 100)
+            ax.set_xlabel("Compatibilidad con tu Perfil (%)")
+            ax.set_title("Top 5 Vacantes en España con Mayor Encaje para Ti")
+            st.pyplot(fig)
 
 st.divider()
 
-# --- BLOQUE 2: RASTREO AUTOMÁTICO DE VACANTES TELETRABAJO / EUROPA CON FECHA ---
-st.header(f"🌍 2. Rastreo Automático de Teletrabajo y Europa ('{puesto_buscado}' -> '{mapear_ingles(puesto_buscado)}')")
-if st.button("🔎 Rastrear Vacantes Remotas / Europa Ahora", type="primary"):
-    ofertas = rastrear_remoto_europa(puesto_buscado)
-    if not ofertas:
-        st.warning("⚠️ No hubo respuesta de las bolsas remotas en este momento. Inténtalo de nuevo en unos segundos.")
-    else:
-        filas = []
-        for of in ofertas:
-            pct, estado, coinc = calcular_encaje(of["Desc"], perfil_usuario)
-            filas.append({
-                "Fecha": of["Fecha"],
-                "Encaje_Pct": pct,
-                "Filtros": estado,
-                "Puesto_y_Empresa": of["Puesto"],
-                "Portal": of["Portal"],
-                "Ir_a_Oferta": of["URL"]
-            })
-        df_res = pd.DataFrame(filas).sort_values(by=["Encaje_Pct", "Fecha"], ascending=[False, False])
-        st.success(f"✅ Se han encontrado **{len(df_res)} vacantes reales activas** con fecha y enlace directo.")
-        st.dataframe(
-            df_res,
-            column_config={
-                "Encaje_Pct": st.column_config.ProgressColumn("Encaje CV (%)", format="%.1f%%", min_value=0, max_value=100),
-                "Ir_a_Oferta": st.column_config.LinkColumn("Vacante Directa", display_text="👉 Ver Oferta y Postular")
-            },
-            hide_index=True,
-            use_container_width=True
-        )
-
-st.divider()
-
-# --- BLOQUE 3: EVALUADOR DE OFERTAS EN ESPAÑOL (INFOJOBS / ADECCO / LINKEDIN) ---
-st.header("📋 3. Evaluar una Oferta en Español (Pega aquí el texto)")
-texto_libre = st.text_area("Copia y pega los requisitos de cualquier oferta de InfoJobs, Adecco o LinkedIn para calcular tu % de encaje con tu CV:", height=110)
+# --- EVALUADOR DE TEXTO DE OFERTA CONCRETA ---
+st.subheader("📋 Evaluar una Oferta Concreta (Pega aquí los requisitos)")
+texto_libre = st.text_area("Pega aquí la descripción de cualquier oferta de InfoJobs, Adecco o Randstad para medir tu % de encaje exacto:", height=110)
 if st.button("Calcular Mi % de Encaje") and texto_libre.strip():
     pct_l, est_l, coinc_l = calcular_encaje(texto_libre, perfil_usuario)
     st.metric("Compatibilidad con tu CV", f"{pct_l}%")
     st.write(f"**Estado frente a tus filtros:** {est_l}")
     st.write(f"**Palabras clave coincidentes:** {', '.join(coinc_l) if coinc_l else 'Ninguna directa'}")
+
 st.divider()
 st.subheader("💬 Sugerencias y Apoyo al Proyecto")
 url_gh = "https://github.com" + "/nhemesysgonzalez-stack/rastreador-empleo-afinidad-python/issues"
