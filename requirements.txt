@@ -6,3 +6,4 @@ openpyxl
 pypdf
 requests
 beautifulsoup4
+lxml
