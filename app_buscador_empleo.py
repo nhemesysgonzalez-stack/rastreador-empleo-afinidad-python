@@ -2,16 +2,17 @@ import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
 import urllib.parse
+from pypdf import PdfReader
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 # --- CONFIGURACIÓN DE PÁGINA ---
 st.set_page_config(page_title="Rastreador de Empleo y Encaje IA", page_icon="🎯", layout="wide")
 st.title("🎯 Buscador Inteligente de Empleo por Sector y Calculador de Encaje (%)")
-st.subheader("Centraliza portales de empleo, ETTs, directorios portuarios/químicos y calcula tu compatibilidad real")
-st.write("Herramienta abierta en **Python** diseñada para filtrar vacantes por sector, generar enlaces directos a las principales plataformas y ETTs de España y medir tu afinidad real frente a los requisitos de cada oferta.")
+st.subheader("Centraliza portales de empleo, ETTs, directorios portuarios/químicos y compara tu CV en PDF")
+st.write("Herramienta abierta en **Python** diseñada para filtrar vacantes por sector, acceder directo a las principales plataformas y ETTs de España y calcular tu afinidad real subiendo tu currículum en PDF o describiendo tu perfil.")
 
-# --- BARRA LATERAL: SECTOR, PERFIL Y RESTRICCIONES ---
+# --- BARRA LATERAL: SECTOR, CV EN PDF Y RESTRICCIONES ---
 st.sidebar.header("🧭 1. Sector y Búsqueda")
 sector_elegido = st.sidebar.selectbox(
     "Selecciona el ámbito o directorio:",
@@ -25,21 +26,30 @@ sector_elegido = st.sidebar.selectbox(
 puesto_buscado = st.sidebar.text_input("Puesto o palabra clave:", "Grabación de datos")
 ciudad_buscada = st.sidebar.text_input("Ciudad o Provincia:", "Tarragona")
 
-st.sidebar.header("👤 2. Tu Perfil y Condiciones")
-perfil_usuario = st.sidebar.text_area(
-    "Describe brevemente tus estudios, cursos y habilidades:",
+st.sidebar.header("📄 2. Tu Currículum (PDF o Texto)")
+cv_pdf = st.sidebar.file_uploader("Sube tu CV en PDF (Opcional):", type=["pdf"])
+texto_cv_extraido = ""
+if cv_pdf is not None:
+    lector = PdfReader(cv_pdf)
+    for pagina in lector.pages:
+        texto_cv_extraido += (pagina.extract_text() or "") + " "
+    st.sidebar.success("✅ CV en PDF leído correctamente.")
+
+perfil_manual = st.sidebar.text_area(
+    "O describe tus estudios, cursos y habilidades:",
     "Administración, contabilidad, grabación de datos, control documental, Excel, Python, análisis de datos, oficina, atención al detalle, laboratorio, calidad.",
-    height=120
+    height=110
 )
+perfil_usuario = texto_cv_extraido.strip() if texto_cv_extraido.strip() else perfil_manual
 
 st.sidebar.subheader("🚫 Filtros Obligatorios (Descarte)")
 sin_carnet = st.sidebar.checkbox("Descartar ofertas que exijan carnet de conducir / coche propio", value=True)
 sin_nadar = st.sidebar.checkbox("Descartar ofertas embarcadas o que exijan natación", value=True)
 sin_catalan_c1 = st.sidebar.checkbox("Avisar si exigen nivel alto de catalán (C1)", value=True)
 
-# --- SECCIÓN 1: ENLACES DIRECTOS PRE-FILTRADOS POR SECTOR ---
+# --- SECCIÓN 1: ENLACES DIRECTOS VERIFICADOS POR SECTOR ---
 st.header(f"🌐 1. Portales, ETTs y Directorios Activos — {sector_elegido}")
-st.write("Haz clic en cualquiera de las plataformas oficiales para abrir la búsqueda ya filtrada y activar su campana de alerta:")
+st.write("Haz clic en cualquiera de las plataformas oficiales para abrir su buscador de empleo y activar sus alertas:")
 
 q_url = urllib.parse.quote_plus(puesto_buscado)
 loc_url = urllib.parse.quote_plus(ciudad_buscada)
@@ -48,52 +58,52 @@ if sector_elegido == "Sector Portuario y Economía Azul (Tarragona / Cataluña)"
     portales = [
         ("Port de Tarragona (Empleo)", "https://porttarragona.cat"),
         ("APPORTT (Empresas Puerto)", "https://apportt.com"),
-        ("Puertos del Estado (Convocatorias)", "https://puertos.es"),
-        ("Cluster Acuiplus (Acuicultura)", "https://acuiplus.org"),
+        ("Puertos del Estado", "https://puertos.es"),
+        ("Cluster Acuiplus", "https://acuiplus.org"),
         ("BlueNetCat (Red Marítima)", "https://bluenetcat.cat"),
         ("Tarragona Impulsa (Bolsa)", "https://tarragona.cat"),
-        ("InfoJobs (Logística/Puerto)", f"https://infojobs.net{q_url}+puerto&provinceIds=43"),
-        ("LinkedIn (Economía Azul)", f"https://linkedin.com{q_url}+portuario&location={loc_url}")
+        ("InfoJobs (Tarragona)", "https://infojobs.net"),
+        ("LinkedIn (Empleos)", f"https://linkedin.com{q_url}&location={loc_url}")
     ]
 elif sector_elegido == "Polo Químico y Laboratorios (AEQT / Calidad)":
     portales = [
         ("AEQT (Química Tarragona)", "https://aeqt.com"),
-        ("InfoJobs (Química/Laboratorio)", f"https://infojobs.net{q_url}+laboratorio&provinceIds=43"),
+        ("InfoJobs (Tarragona)", "https://infojobs.net"),
         ("LinkedIn (Calidad/Lab)", f"https://linkedin.com{q_url}+laboratorio&location={loc_url}"),
-        ("SGS España (Empleo)", "https://sgs.com"),
+        ("SGS España (Carreras)", "https://sgs.com"),
         ("Applus+ (Ofertas)", "https://applus.com"),
-        ("Eurofins (Carreras)", "https://eurofins.com"),
-        ("Indeed (Química/Control)", f"https://indeed.com{q_url}+quimica&l={loc_url}"),
-        ("Feina Activa (SOC Cataluña)", f"https://gencat.cat{q_url}")
+        ("Eurofins (Empleo)", "https://eurofins.com"),
+        ("Indeed España", f"https://indeed.com{q_url}+laboratorio&l={loc_url}"),
+        ("Feina Activa (SOC Cataluña)", "https://gencat.cat")
     ]
 elif sector_elegido == "100% Teletrabajo / Remoto (España)":
     portales = [
         ("LinkedIn (100% Remoto)", f"https://linkedin.com{q_url}&location=Espa%C3%B1a&f_WT=2"),
-        ("InfoJobs (Teletrabajo)", f"https://infojobs.net{q_url}&teleworkingIds=2"),
+        ("InfoJobs (Teletrabajo)", "https://infojobs.net"),
         ("Indeed (Remoto España)", f"https://indeed.com{q_url}&l=Teletrabajo"),
-        ("Tecnoempleo (Remoto TIC/Datos)", f"https://tecnoempleo.com{q_url}&en_remoto=1"),
+        ("Tecnoempleo (Remoto TIC)", "https://tecnoempleo.com"),
         ("Servinform (BPO / Datos)", "https://servinform.es"),
-        ("Randstad (Teletrabajo)", f"https://randstad.es{q_url}&l=Teletrabajo"),
-        ("Adecco (Remoto)", f"https://adecco.es{q_url}&l=Teletrabajo"),
-        ("JobToday (Contratación Rápida)", "https://jobtoday.com")
+        ("Randstad España", "https://randstad.es"),
+        ("Adecco España", "https://adecco.es"),
+        ("JobToday España", "https://jobtoday.com")
     ]
 else:
     portales = [
-        ("InfoJobs", f"https://infojobs.net{q_url}&provinceIds=43" if "tarragona" in ciudad_buscada.lower() else f"https://infojobs.net{q_url}"),
-        ("Feina Activa (SOC Cataluña)", f"https://gencat.cat{q_url}"),
+        ("InfoJobs España", "https://infojobs.net"),
+        ("Feina Activa (SOC Cataluña)", "https://gencat.cat"),
         ("LinkedIn Empleos", f"https://linkedin.com{q_url}&location={loc_url}"),
         ("Indeed España", f"https://indeed.com{q_url}&l={loc_url}"),
         ("JobToday España", "https://jobtoday.com"),
         ("Servinform (Grabación Datos)", "https://servinform.es"),
-        ("Randstad España", f"https://randstad.es{q_url}&l={loc_url}"),
-        ("Adecco España", f"https://adecco.es{q_url}&l={loc_url}"),
-        ("Manpower España", f"https://manpower.es{q_url}&l={loc_url}"),
-        ("Eurofirms (ETT)", f"https://eurofirms.es{q_url}&l={loc_url}"),
-        ("Synergie España (ETT)", f"https://synergie.es{q_url}&l={loc_url}"),
+        ("Randstad España", "https://randstad.es"),
+        ("Adecco España", "https://adecco.es"),
+        ("Manpower España", "https://manpower.es"),
+        ("Eurofirms (ETT)", "https://eurofirms.es"),
+        ("Synergie España (ETT)", "https://synergie.es"),
         ("Eulen Flexiplan (ETT)", "https://eulen.com"),
         ("Nortempo (ETT)", "https://nortempo.com"),
-        ("Jooble España (Agregador)", f"https://jooble.org{q_url.replace('+', '-')}/{loc_url.replace('+', '-')}"),
-        ("Tecnoempleo (TIC / Datos)", f"https://tecnoempleo.com{q_url}&pr={loc_url}"),
+        ("Jooble España", "https://jooble.org"),
+        ("Tecnoempleo (TIC / Datos)", "https://tecnoempleo.com"),
         ("Tarragona Impulsa (Bolsa)", "https://tarragona.cat")
     ]
 
@@ -153,3 +163,9 @@ if modo_analisis == "Evaluar una oferta concreta (Pegar texto)":
         else:
             st.success("✅ La oferta cumple todas tus condiciones personales (sin barreras detectadas).")
             
+        c1, c2 = st.columns(2)
+        c1.metric("Compatibilidad de Perfil", f"{pct}%")
+        with c2:
+            if pct >= 65:
+                st.info("🌟 **Alta compatibilidad:** Tu CV encaja muy bien con lo que busca la empresa. ¡Envía tu candidatura!")
+            elif pct >= 40:
