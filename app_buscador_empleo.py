@@ -44,7 +44,7 @@ sin_catalan_c1 = st.sidebar.checkbox("Avisar si exige nivel alto de catalán (C1
 def calcular_encaje(texto_oferta, texto_perfil):
     vectorizador = TfidfVectorizer(stop_words=None)
     matriz = vectorizador.fit_transform([texto_perfil.lower(), texto_oferta.lower()])
-    similitud_cos = float(cosine_similarity(matriz[0:1], matriz[1:2]))
+    similitud_cos = float(cosine_similarity(matriz[0:1], matriz[1:2]).item())
     palabras_perfil = set([p.strip(".,;:()") for p in texto_perfil.lower().split() if len(p) > 3])
     palabras_oferta = set([p.strip(".,;:()") for p in texto_oferta.lower().split() if len(p) > 3])
     coincidencias = sorted(list(palabras_perfil.intersection(palabras_oferta)))
@@ -164,7 +164,7 @@ if st.button("🔎 Rastrear Vacantes Ahora y Calcular Mi % de Encaje", type="pri
     ax.set_title("Top 5 Plataformas / Ofertas con Mayor Encaje para Ti")
     st.pyplot(fig)
 
-# --- EVALUADOR DE TEXTO CONCRETO (SIN BLOQUES WITH PARA EVITAR FALLOS DE SANGRÍA) ---
+# --- EVALUADOR DE TEXTO CONCRETO ---
 st.divider()
 st.subheader("📋 Evaluar los Requisitos de una Oferta Concreta")
 texto_libre = st.text_area("Pega aquí los requisitos de cualquier oferta para comprobar su % de encaje y si tiene trampas (carnet, catalán, natación):", height=120)
