@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
 import requests
+import urllib.parse
 from bs4 import BeautifulSoup
 from pypdf import PdfReader
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -14,7 +15,7 @@ st.write("Rastrea en tiempo real vacantes activas en los principales portales y 
 # --- BARRA LATERAL ---
 st.sidebar.header("🔍 1. Parámetros de Búsqueda (España)")
 puesto_buscado = st.sidebar.text_input("Puesto que buscas:", "Administrativo")
-ciudad_buscada = st.sidebar.text_input("Ciudad o Provincia (o Teletrabajo):", "Barcelona")
+ciudad_buscada = st.sidebar.text_input("Ciudad o Provincia (ej. Barcelona, Tarragona, Madrid):", "Barcelona")
 
 st.sidebar.header("📄 2. Tu Currículum (PDF o Texto)")
 cv_pdf = st.sidebar.file_uploader("Sube tu CV en PDF (Opcional):", type=["pdf"])
@@ -65,45 +66,39 @@ def calcular_encaje(texto_oferta, texto_perfil):
     estado = " | ".join(alertas) if alertas else "✅ Viable"
     return porcentaje, estado, coincidencias
 
-# --- MOTOR OFICIAL JOOBLE API ESPAÑA ---
-def rastrear_jooble_espana(puesto, ciudad):
-    api_key = "5bda1457-34c7-4c93-8791-9446491c74c0"
-    dominio_es = "es" + "." + "jooble" + "." + "org"
-    url = "https://" + dominio_es + "/api/" + api_key
-
-    headers = {
-        "Content-Type": "application/json",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
-    }
-    payload = {
-        "keywords": str(puesto).strip(),
-        "location": str(ciudad).strip(),
-        "page": 1
-    }
+# --- MOTOR OFICIAL ADZUNA API ESPAÑA ---
+def rastrear_adzuna_espana(puesto, ciudad):
+    app_id = "77181321"
+    app_key = "df102c3be95c8de12afd392e95c644ae"
+    dominio = "api" + "." + "adzuna" + "." + "com"
+    ruta = "/v1/api/jobs/es/search/1"
+    q_what = urllib.parse.quote_plus(str(puesto).strip())
+    q_where = urllib.parse.quote_plus(str(ciudad).strip())
+    url = f"https://{dominio}{ruta}?app_id={app_id}&app_key={app_key}&results_per_page=20&what={q_what}&where={q_where}"
+    
     resultados = []
     error_api = ""
     try:
-        resp = requests.post(url, json=payload, headers=headers, timeout=12)
+        resp = requests.get(url, timeout=12)
         if resp.status_code == 200:
             datos = resp.json()
-            for job in datos.get("jobs", [])[:20]:
-                titulo = str(job.get("title", puesto)).strip()
-                empresa = str(job.get("company", "Empresa Confidencial")).strip()
-                ubicacion = str(job.get("location", ciudad)).strip()
-                fuente = str(job.get("source", "Portal Empleo España")).strip()
-                fecha_raw = str(job.get("updated", ""))[:10]
-                snippet_limpio = BeautifulSoup(str(job.get("snippet", "")), "html.parser").get_text(" ").strip()
-                enlace = str(job.get("link", "")).strip()
+            for job in datos.get("results", []):
+                titulo = BeautifulSoup(str(job.get("title", puesto)), "html.parser").get_text(" ").strip()
+                empresa = str(job.get("company", {}).get("display_name", "Empresa en España")).strip()
+                ubicacion = str(job.get("location", {}).get("display_name", ciudad)).strip()
+                fecha_raw = str(job.get("created", ""))[:10]
+                desc_limpia = BeautifulSoup(str(job.get("description", "")), "html.parser").get_text(" ").strip()
+                enlace = str(job.get("redirect_url", "")).strip()
                 if enlace:
                     resultados.append({
                         "Fecha": fecha_raw if fecha_raw else "Activa hoy",
                         "Puesto": f"{titulo} — {empresa} ({ubicacion})",
-                        "Portal": fuente if fuente else "Portal España",
-                        "Desc": f"{titulo} {snippet_limpio}",
+                        "Portal": "Adzuna España (Red Portales/ETTs)",
+                        "Desc": f"{titulo} {desc_limpia}",
                         "URL": enlace
                     })
         else:
-            error_api = f"Código HTTP {resp.status_code}: {resp.text[:120]}"
+            error_api = f"Código HTTP {resp.status_code}: {resp.text[:150]}"
     except Exception as e:
         error_api = str(e)
     return resultados, error_api
@@ -111,11 +106,11 @@ def rastrear_jooble_espana(puesto, ciudad):
 # --- EJECUCIÓN DEL RASTREO ÚNICO ---
 if st.button("🔎 Rastrear Vacantes Activas en España Ahora", type="primary"):
     with st.spinner(f"Consultando ofertas reales de '{puesto_buscado}' en '{ciudad_buscada}'..."):
-        vacantes, fallo = rastrear_jooble_espana(puesto_buscado, ciudad_buscada)
+        vacantes, fallo = rastrear_adzuna_espana(puesto_buscado, ciudad_buscada)
         if fallo:
-            st.error(f"⚠️ Respuesta del servidor Jooble: {fallo}")
+            st.error(f"⚠️ Respuesta del servidor Adzuna: {fallo}")
         elif not vacantes:
-            st.warning("⚠️ Jooble respondió correctamente pero sin vacantes para esa combinación exacta. Prueba a dejar la ubicación más amplia (ej. **España** o **Cataluña**) o una palabra clave más corta (ej. **Admin** o **Datos**).")
+            st.warning("⚠️ No se encontraron vacantes con esa palabra exacta hoy. Prueba con palabras más amplias como **Administrativo**, **Datos**, **Auxiliar** o **Contable**.")
         else:
             filas = []
             for v in vacantes:
@@ -125,7 +120,7 @@ if st.button("🔎 Rastrear Vacantes Activas en España Ahora", type="primary"):
                     "Encaje_Pct": pct,
                     "Estado_Filtros": estado,
                     "Vacante_y_Empresa": v["Puesto"],
-                    "Portal_o_ETT": v["Portal"],
+                    "Fuente": v["Portal"],
                     "Palabras_Clave": ", ".join(coinc[:4]) if coinc else "General",
                     "Ir_a_Vacante": v["URL"]
                 })
@@ -142,7 +137,7 @@ if st.button("🔎 Rastrear Vacantes Activas en España Ahora", type="primary"):
             )
             top5 = df_final.head(5)
             fig, ax = plt.subplots(figsize=(8, 2.5))
-            etiquetas = [f"{r['Portal_o_ETT']} | {r['Fecha_Publicacion']} ({r['Encaje_Pct']}%)" for _, r in top5.iterrows()]
+            etiquetas = [f"{r['Fecha_Publicacion']} | {r['Vacante_y_Empresa'][:28]} ({r['Encaje_Pct']}%)" for _, r in top5.iterrows()]
             ax.barh(etiquetas[::-1], list(top5["Encaje_Pct"])[::-1], color='#1f77b4', height=0.5)
             ax.set_xlim(0, 100)
             ax.set_xlabel("Compatibilidad con tu Perfil (%)")
