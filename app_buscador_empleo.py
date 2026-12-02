@@ -23,13 +23,32 @@ STOPWORDS_ES = {
     "anos", "años", "meses", "días", "dias", "horas", "turno", "turnos", "lunes", "viernes", "nivel"
 }
 
+ROLES_CLAVE = [
+    "administrativo", "administrativa", "administración", "contabilidad", "contable", "datos",
+    "grabación", "auxiliar", "laboratorio", "calidad", "recepción", "gestión", "secretaria",
+    "documental", "facturación", "atención", "cliente", "logística", "analista", "python", "excel"
+]
+
 def limpiar_tokens(texto):
     palabras = re.findall(r"[a-záéíóúüñ]{4,}", texto.lower())
     return [p for p in palabras if p not in STOPWORDS_ES]
 
+def detectar_puesto_desde_cv(texto_cv):
+    txt_low = texto_cv.lower()
+    for rol in ROLES_CLAVE:
+        if rol in txt_low:
+            if rol in ["administración", "administrativa"]:
+                return "Administrativo"
+            if rol in ["grabación", "datos"]:
+                return "Grabación de datos"
+            if rol in ["contabilidad", "contable"]:
+                return "Contable"
+            return rol.capitalize()
+    return "Administrativo"
+
 st.sidebar.header("🔍 1. Parámetros de Búsqueda")
-puesto_buscado = st.sidebar.text_input("Puesto (si lo dejas vacío, se deduce de tu CV):", "Administrativo")
-ciudad_buscada = st.sidebar.text_input("Ciudad o Provincia (ej. Barcelona, Tarragona, Madrid):", "Tarragona")
+puesto_buscado = st.sidebar.text_input("Puesto (si lo dejas vacío, lo detecta de tu CV):", "")
+ciudad_buscada = st.sidebar.text_input("Ciudad o Provincia (ej. Barcelona, Tarragona, Madrid):", "Barcelona")
 
 st.sidebar.header("📄 2. Tu Currículum (PDF o Texto)")
 cv_pdf = st.sidebar.file_uploader("Sube tu CV en PDF:", type=["pdf"])
@@ -53,11 +72,7 @@ solo_oficina_lab = st.sidebar.checkbox("Excluir oficios manuales (albañilería,
 avisar_catalan_c1 = st.sidebar.checkbox("Avisar si exigen Catalán C1", value=True)
 umbral_minimo = st.sidebar.slider("Encaje mínimo para mostrar oferta (%):", 0, 60, 15)
 
-puesto_efectivo = puesto_buscado.strip()
-if not puesto_efectivo:
-    tokens_cv = limpiar_tokens(perfil_usuario)
-    puesto_efectivo = tokens_cv[0].capitalize() if tokens_cv else "Administrativo"
-
+puesto_efectivo = puesto_buscado.strip() if puesto_buscado.strip() else detectar_puesto_desde_cv(perfil_usuario)
 ciudad_efectiva = ciudad_buscada.strip() if ciudad_buscada.strip() else "España"
 st.info(f"📌 **Búsqueda Activa:** **{puesto_efectivo}** en **{ciudad_efectiva}** (solo vacantes de los últimos 15 días en portales y ETTs de España).")
 
@@ -150,9 +165,5 @@ texto_libre = st.text_area("Pega aquí los requisitos de cualquier oferta extern
 if st.button("Calcular Encaje Exacto") and texto_libre.strip():
     pct_l, est_l, coinc_l = evaluar_vacante_real("", texto_libre, perfil_usuario)
     st.metric("Compatibilidad Real con tu CV", f"{pct_l}%")
-    st.write(f"**Resultado de filtros:** {est_l}")
-    st.write(f"**Competencias reales detectadas:** {', '.join(coinc_l) if coinc_l else 'Ninguna competencia directa'}")
 
-st.divider()
-url_gh = "https://github.com" + "/nhemesysgonzalez-stack/rastreador-empleo-afinidad-python/issues"
 st.markdown(f"📩 **Contacto:** [nhemesysgonzalez@gmail.com](mailto:nhemesysgonzalez@gmail.com) | 💬 **[Comentarios y Sugerencias en GitHub](https://github.com/nhemesysgonzalez-stack/rastreador-empleo-afinidad-python/issues)**")
