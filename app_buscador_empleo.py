@@ -68,7 +68,9 @@ def calcular_encaje(texto_oferta, texto_perfil):
 # --- MOTOR OFICIAL JOOBLE API ESPAÑA ---
 def rastrear_jooble_espana(puesto, ciudad):
     api_key = "5bda1457-34c7-4c93-8791-9446491c74c0"
-    url = f"https://jooble.org{api_key}"
+    dominio_es = "es" + "." + "jooble" + "." + "org"
+    url = "https://" + dominio_es + "/api/" + api_key
+
     headers = {
         "Content-Type": "application/json",
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
