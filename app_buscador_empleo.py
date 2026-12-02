@@ -69,13 +69,19 @@ def calcular_encaje(texto_oferta, texto_perfil):
 def rastrear_jooble_espana(puesto, ciudad):
     api_key = "5bda1457-34c7-4c93-8791-9446491c74c0"
     url = f"https://jooble.org{api_key}"
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    }
     payload = {
-        "keywords": puesto,
-        "location": ciudad
+        "keywords": str(puesto).strip(),
+        "location": str(ciudad).strip(),
+        "page": 1
     }
     resultados = []
+    error_api = ""
     try:
-        resp = requests.post(url, json=payload, timeout=10)
+        resp = requests.post(url, json=payload, headers=headers, timeout=12)
         if resp.status_code == 200:
             datos = resp.json()
             for job in datos.get("jobs", [])[:20]:
@@ -94,16 +100,20 @@ def rastrear_jooble_espana(puesto, ciudad):
                         "Desc": f"{titulo} {snippet_limpio}",
                         "URL": enlace
                     })
-    except Exception:
-        pass
-    return resultados
+        else:
+            error_api = f"Código HTTP {resp.status_code}: {resp.text[:120]}"
+    except Exception as e:
+        error_api = str(e)
+    return resultados, error_api
 
 # --- EJECUCIÓN DEL RASTREO ÚNICO ---
 if st.button("🔎 Rastrear Vacantes Activas en España Ahora", type="primary"):
     with st.spinner(f"Consultando ofertas reales de '{puesto_buscado}' en '{ciudad_buscada}'..."):
-        vacantes = rastrear_jooble_espana(puesto_buscado, ciudad_buscada)
-        if not vacantes:
-            st.warning("⚠️ No se encontraron vacantes activas con esa palabra exacta hoy. Prueba con palabras más amplias como **Administrativo**, **Datos**, **Auxiliar** o **Contable**.")
+        vacantes, fallo = rastrear_jooble_espana(puesto_buscado, ciudad_buscada)
+        if fallo:
+            st.error(f"⚠️ Respuesta del servidor Jooble: {fallo}")
+        elif not vacantes:
+            st.warning("⚠️ Jooble respondió correctamente pero sin vacantes para esa combinación exacta. Prueba a dejar la ubicación más amplia (ej. **España** o **Cataluña**) o una palabra clave más corta (ej. **Admin** o **Datos**).")
         else:
             filas = []
             for v in vacantes:
